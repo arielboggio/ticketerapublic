@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+{% block titulo %}Panel Principal - Tickets Pro{% endblock %}
+
+{% block contenido %}
+<!-- Botón flotante para crear ticket -->
+<div class="floating-actions">
+    <a href="{{ url_for('main.crear_ticket') }}" 
+       class="floating-btn floating-btn-create" 
+       title="Crear nuevo ticket">
+        <i class="bi bi-plus"></i>
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="d-sm-flex justify-content-sm-between align-items-sm-center text-center text-sm-start mb-4">
+            <div>
+            <h1 class="h2 fw-bold text-dark mb-1">
+                {% if current_user.is_authenticated %}
+                    Hola, {{ current_user.nombre_completo.split(' ')[0] | capitalize }}
+                {% else %}
+                    Hola, Invitado
+                {% endif %}
+            </h1>
+                <p class="text-muted fs-5 mb-3 mb-sm-0">Estos son tus tickets pendientes.</p>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-4 mb-3">
+                <a href="{{ url_for('main.lista_tickets', usuario_filtro='asignados_a_mi', estado='pendientes') }}" class="text-decoration-none ticket-card">
+                    <div class="card text-center bg-primary text-white h-100 shadow-sm">
+                        <div class="card-body p-3">
+                            <i class="bi bi-person-check" style="font-size: 2.5rem;"></i>
+                            <h2 class="h3 fw-bold mt-2 mb-1">{{ total_asignados }}</h2>
+                            <p class="mb-0 fs-6">Asignados a mí</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-4 mb-3">
+                <a href="{{ url_for('main.lista_tickets', usuario_filtro='creados_por_mi', estado='pendientes') }}" class="text-decoration-none ticket-card">
+                    <div class="card text-center bg-success text-white h-100 shadow-sm">
+                        <div class="card-body p-3">
+                            <i class="bi bi-plus-square" style="font-size: 2.5rem;"></i>
+                            <h2 class="h3 fw-bold mt-2 mb-1">{{ total_creados }}</h2>
+                            <p class="mb-0 fs-6">Creados por mí</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+            <div class="col-md-4 mb-3">
+                <a href="{{ url_for('main.lista_tickets', prioridad='1', estado='pendientes', usuario_filtro='relacionados_a_mi') }}" class="text-decoration-none ticket-card">
+                    <div class="card text-center bg-danger text-white h-100 shadow-sm">
+                        <div class="card-body p-3">
+                            <i class="bi bi-exclamation-triangle" style="font-size: 2.5rem;"></i>
+                            <h2 class="h3 fw-bold mt-2 mb-1">{{ urgentes }}</h2>
+                            <p class="mb-0 fs-6">Mis Urgentes</p>
+                        </div>
+                    </div>
+                </a>
+            </div>
+        </div>
+        
+        <div class="text-center border-top pt-4">
+            <div class="d-grid gap-3 d-sm-flex justify-content-sm-center">
+                <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-outline-primary px-4 gap-3">
+                    <i class="bi bi-list-ul"></i> Ver Todos los Tickets
+                </a>
+            </div>
+        </div>
+
+        {% if total_asignados == 0 and total_creados == 0 and urgentes == 0 %}
+        <div class="text-center py-4 mt-4">
+            <i class="bi bi-patch-check-fill display-1 text-success mb-3"></i>
+            <h3 class="text-dark mb-3">¡Felicitaciones! No tenés tickets pendientes.</h3>
+            <p class="text-muted fs-5">Todo tu trabajo está al día.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+/* Botón flotante para crear ticket */
+.floating-actions {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+}
+
+.floating-btn {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    text-decoration: none;
+    color: white;
+}
+
+.floating-btn-create {
+    background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.floating-btn:hover {
+    transform: scale(1.15);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.25);
+    color: white;
+    text-decoration: none;
+}
+
+.floating-btn:active {
+    transform: scale(0.95);
+}
+
+/* Animación sutil de pulsación */
+@keyframes dashboard-float {
+    0%, 100% {
+        transform: translateY(0px) scale(1);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    }
+    50% {
+        transform: translateY(-4px) scale(1.02);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+    }
+}
+
+.floating-btn-create {
+    animation: dashboard-float 4s ease-in-out infinite;
+}
+
+.floating-btn-create:hover {
+    animation: none;
+}
+
+/* Responsive para móviles */
+@media (max-width: 768px) {
+    .floating-actions {
+        bottom: 20px;
+        right: 20px;
+    }
+    
+    .floating-btn {
+        width: 56px;
+        height: 56px;
+        font-size: 24px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    }
+    
+    .floating-btn:hover {
+        transform: scale(1.1);
+    }
+}
+
+/* Para pantallas muy pequeñas */
+@media (max-width: 480px) {
+    .floating-actions {
+        bottom: 16px;
+        right: 16px;
+    }
+    
+    .floating-btn {
+        width: 52px;
+        height: 52px;
+        font-size: 22px;
+    }
+}
+
+/* Efecto especial cuando no hay tickets pendientes */
+.floating-btn-create.celebrate {
+    animation: celebrate 0.6s ease-in-out;
+}
+
+@keyframes celebrate {
+    0%, 100% { transform: scale(1) rotate(0deg); }
+    25% { transform: scale(1.2) rotate(-10deg); }
+    75% { transform: scale(1.2) rotate(10deg); }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const floatingBtn = document.querySelector('.floating-btn-create');
+    
+    // Efecto especial si no hay tickets pendientes
+    const noTickets = {{ 'true' if (total_asignados == 0 and total_creados == 0 and urgentes == 0) else 'false' }};
+    if (noTickets && floatingBtn) {
+        setTimeout(() => {
+            floatingBtn.classList.add('celebrate');
+            setTimeout(() => {
+                floatingBtn.classList.remove('celebrate');
+            }, 600);
+        }, 1000);
+    }
+    
+    // Efecto hover más suave
+    if (floatingBtn) {
+        floatingBtn.addEventListener('mouseenter', function() {
+            this.style.transform = 'scale(1.15)';
+            this.style.boxShadow = '0 10px 30px rgba(16, 185, 129, 0.4)';
+        });
+        
+        floatingBtn.addEventListener('mouseleave', function() {
+            this.style.transform = 'scale(1)';
+            this.style.boxShadow = '0 6px 20px rgba(0, 0, 0, 0.15)';
+        });
+    }
+});
+</script>
+
+{% endblock %}

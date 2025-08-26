@@ -1,0 +1,1317 @@
+# PROYECTO COMPLETO: GESTOR DE TICKETS EN FLASK
+
+Este documento contiene el código completo y final para todos los archivos necesarios para ejecutar la aplicación.
+
+======================================================================
+### ARCHIVO 1: `config.py`
+======================================================================
+import os
+
+basedir = os.path.abspath(os.path.dirname(__file__))
+
+class Config:
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'una-llave-secreta-muy-dificil-de-adivinar'
+    SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL') or \
+        'sqlite:///' + os.path.join(basedir, 'tickets.db')
+    UPLOAD_FOLDER = os.path.join(basedir, 'app/static/uploads')
+    MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # Límite de 16MB para subidas
+
+======================================================================
+### ARCHIVO 2: `run.py`
+======================================================================
+from app import create_app, db
+from app.models import User, Ticket
+
+app = create_app()
+
+@app.shell_context_processor
+def make_shell_context():
+    return {'db': db, 'User': User, 'Ticket': Ticket}
+
+if __name__ == '__main__':
+    app.run(debug=True)
+
+======================================================================
+### ARCHIVO 3: `app/__init__.py`
+======================================================================
+from flask import Flask
+from config import Config
+from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
+from flask_login import LoginManager
+import re
+from markupsafe import Markup
+import os
+
+db = SQLAlchemy()
+migrate = Migrate()
+login = LoginManager()
+login.login_view = 'main.login'
+login.login_message = 'Por favor, inicie sesión para acceder a esta página.'
+login.login_message_category = 'info'
+
+def nl2br_filter(s):
+    """Convierte saltos de línea en etiquetas <br>"""
+    if s is None:
+        return ""
+    return Markup(re.sub(r'\r\n|\r|\n', '<br>\n', str(s)))
+
+def create_app(config_class=Config):
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+
+    # Crear directorio de uploads si no existe
+    upload_dir = app.config['UPLOAD_FOLDER']
+    if not os.path.exists(upload_dir):
+        try:
+            os.makedirs(upload_dir)
+            print(f"Directorio de uploads creado: {upload_dir}")
+        except OSError as e:
+            print(f"Error creando directorio de uploads: {e}")
+
+    # Inicializar extensiones
+    db.init_app(app)
+    migrate.init_app(app, db)
+    login.init_app(app)
+
+    # Registrar filtros de Jinja2
+    app.jinja_env.filters['nl2br'] = nl2br_filter
+
+    # User loader para Flask-Login
+    @login.user_loader
+    def load_user(user_id):
+        from app.models import User
+        try:
+            return User.query.get(int(user_id))
+        except (ValueError, TypeError):
+            return None
+
+    # Registrar blueprints
+    from app.routes import bp as main_blueprint
+    app.register_blueprint(main_blueprint)
+
+    # Context processor para variables globales en templates
+    @app.context_processor
+    def utility_processor():
+        return {
+            'len': len,
+        }
+
+    # Error handlers
+    @app.errorhandler(404)
+    def not_found_error(error):
+        return render_template('errors/404.html'), 404
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        db.session.rollback()
+        return render_template('errors/500.html'), 500
+
+    return app
+======================================================================
+### ARCHIVO 4: `app/models.py`
+======================================================================
+from app import db
+from datetime import datetime
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask_login import UserMixin
+
+class User(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), index=True, unique=True, nullable=False)
+    nombre_completo = db.Column(db.String(120), nullable=True)
+    password_hash = db.Column(db.String(256))
+    is_admin = db.Column(db.Boolean, default=False)
+    tickets_creados = db.relationship('Ticket', foreign_keys='Ticket.usuario_id', backref='creador', lazy='dynamic')
+    tickets_asignados = db.relationship('Ticket', foreign_keys='Ticket.asignado_a_id', backref='asignado', lazy='dynamic')
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
+    def __repr__(self):
+        return f'<User {self.nombre_completo or self.email}>'
+
+class Ticket(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    titulo = db.Column(db.String(200), nullable=False)
+    mes_realizacion = db.Column(db.String(50))
+    prioridad = db.Column(db.String(20), nullable=False, default='3')
+    descripcion = db.Column(db.Text, nullable=False)
+    estado = db.Column(db.String(20), nullable=False, default='Iniciado')
+    fecha_creacion = db.Column(db.DateTime, index=True, default=datetime.utcnow)
+    fecha_finalizado = db.Column(db.DateTime, nullable=True)
+    url = db.Column(db.String(500), nullable=True)
+    usuario_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    asignado_a_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    notas = db.relationship('Nota', backref='ticket', lazy='dynamic', cascade="all, delete-orphan")
+    observaciones = db.relationship('Observacion', backref='ticket', lazy='dynamic', cascade="all, delete-orphan")
+    fotos = db.relationship('Foto', backref='ticket', lazy='dynamic', cascade="all, delete-orphan")
+    archivos = db.relationship('Archivo', backref='ticket', lazy='dynamic', cascade="all, delete-orphan")
+
+class Nota(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    contenido = db.Column(db.Text, nullable=False)
+    fecha_creacion = db.Column(db.DateTime, index=True, default=datetime.utcnow)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('ticket.id'), nullable=False)
+
+class Observacion(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    contenido = db.Column(db.Text, nullable=False)
+    fecha_creacion = db.Column(db.DateTime, index=True, default=datetime.utcnow)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('ticket.id'), nullable=False)
+
+class Foto(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    nombre_archivo = db.Column(db.String(100), nullable=False)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('ticket.id'), nullable=False)
+
+class Archivo(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    nombre_archivo = db.Column(db.String(100), nullable=False)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('ticket.id'), nullable=False)
+
+======================================================================
+### ARCHIVO 5: `app/forms.py`
+======================================================================
+from flask_wtf import FlaskForm
+from wtforms import StringField, TextAreaField, SelectField, SubmitField, PasswordField, BooleanField
+from wtforms.validators import DataRequired, URL, Optional, Email, EqualTo, ValidationError
+from wtforms_sqlalchemy.fields import QuerySelectField
+from app.models import User
+
+def user_query():
+    return User.query.order_by(User.nombre_completo)
+
+class TicketForm(FlaskForm):
+    titulo = StringField('Título', validators=[DataRequired()])
+    mes_realizacion = SelectField('Mes a Realizar', choices=[
+        ('', '-- Seleccionar Mes --'), ('Enero', 'Enero'), ('Febrero', 'Febrero'), ('Marzo', 'Marzo'), 
+        ('Abril', 'Abril'), ('Mayo', 'Mayo'), ('Junio', 'Junio'), ('Julio', 'Julio'), 
+        ('Agosto', 'Agosto'), ('Septiembre', 'Septiembre'), ('Octubre', 'Octubre'), 
+        ('Noviembre', 'Noviembre'), ('Diciembre', 'Diciembre')
+    ])
+    asignado = QuerySelectField('Asignado a', query_factory=user_query, get_label='nombre_completo', allow_blank=True, blank_text='-- Sin Asignar --')
+    prioridad = SelectField('Prioridad', choices=[
+        ('3', '3 - Este Mes'), ('2', '2 - Esta Semana'), ('1', '1 - Urgente')
+    ], default='3')
+    estado = SelectField('Estado', choices=[
+        ('Iniciado', 'Iniciado'), ('En Proceso', 'En Proceso'), ('Finalizado', 'Finalizado')
+    ], default='Iniciado')
+    descripcion = TextAreaField('Descripción', validators=[DataRequired()])
+    notas = TextAreaField('Notas Iniciales')
+    observaciones = TextAreaField('Observaciones Iniciales')
+    url = StringField('Acceso URL', validators=[Optional(), URL()])
+    submit = SubmitField('Guardar Ticket')
+
+class NotaForm(FlaskForm):
+    contenido = TextAreaField('Nueva Nota', validators=[DataRequired()])
+    submit_nota = SubmitField('Agregar Nota')
+
+class ObservacionForm(FlaskForm):
+    contenido = TextAreaField('Nueva Observación', validators=[DataRequired()])
+    submit_observacion = SubmitField('Agregar Observación')
+
+class LoginForm(FlaskForm):
+    email = StringField('Email', validators=[DataRequired(), Email()])
+    password = PasswordField('Contraseña', validators=[DataRequired()])
+    remember_me = BooleanField('Recordarme')
+    submit = SubmitField('Iniciar Sesión')
+
+class RegistrationForm(FlaskForm):
+    email = StringField('Email', validators=[DataRequired(), Email()])
+    nombre_completo = StringField('Nombre Completo', validators=[DataRequired()])
+    password = PasswordField('Contraseña', validators=[DataRequired()])
+    password2 = PasswordField(
+        'Repetir Contraseña', 
+        validators=[DataRequired(), EqualTo('password', message='Las contraseñas deben coincidir.')]
+    )
+    submit = SubmitField('Registrarse')
+
+    def validate_email(self, email):
+        user = User.query.filter_by(email=email.data).first()
+        if user is not None:
+            raise ValidationError('Ese email ya está registrado.')
+
+======================================================================
+### ARCHIVO 6: `app/routes.py`
+======================================================================
+from flask import render_template, redirect, url_for, flash, current_app, Blueprint, request
+from app import db
+from app.models import Ticket, Foto, Archivo, Nota, Observacion, User
+from app.forms import TicketForm, LoginForm, RegistrationForm, NotaForm, ObservacionForm
+from flask_login import current_user, login_user, logout_user, login_required
+import os
+from werkzeug.utils import secure_filename
+from datetime import datetime
+import uuid
+
+bp = Blueprint('main', __name__)
+
+# Extensiones permitidas
+ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar'}
+ALLOWED_IMAGES = {'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'}
+
+def allowed_file(filename, file_type='all'):
+    """Verifica si el archivo tiene una extensión permitida"""
+    if not filename or '.' not in filename:
+        return False
+    
+    extension = filename.rsplit('.', 1)[1].lower()
+    
+    if file_type == 'image':
+        return extension in ALLOWED_IMAGES
+    else:
+        return extension in ALLOWED_EXTENSIONS
+
+def save_uploaded_file(file, prefix=''):
+    """Guarda un archivo subido y retorna el nombre seguro"""
+    if not file or not file.filename:
+        return None
+    
+    if not allowed_file(file.filename):
+        return None
+    
+    # Generar nombre único para evitar conflictos
+    original_filename = secure_filename(file.filename)
+    name, ext = os.path.splitext(original_filename)
+    unique_filename = f"{prefix}_{uuid.uuid4().hex[:8]}_{name}{ext}"
+    
+    try:
+        filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], unique_filename)
+        file.save(filepath)
+        return unique_filename
+    except Exception as e:
+        print(f"Error guardando archivo: {e}")
+        return None
+
+# --- RUTAS DE AUTENTICACIÓN ---
+@bp.route('/login', methods=['GET', 'POST'])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for('main.lista_tickets'))
+    form = LoginForm()
+    if form.validate_on_submit():
+        user = User.query.filter_by(email=form.email.data).first()
+        if user is None or not user.check_password(form.password.data):
+            flash('Email o contraseña inválidos', 'danger')
+            return redirect(url_for('main.login'))
+        login_user(user, remember=form.remember_me.data)
+        return redirect(url_for('main.lista_tickets'))
+    return render_template('login.html', form=form)
+
+@bp.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for('main.login'))
+
+@bp.route('/register', methods=['GET', 'POST'])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for('main.lista_tickets'))
+    form = RegistrationForm()
+    if form.validate_on_submit():
+        user = User(email=form.email.data, nombre_completo=form.nombre_completo.data)
+        user.set_password(form.password.data)
+        db.session.add(user)
+        db.session.commit()
+        flash('¡Felicitaciones, ahora sos un usuario registrado! Ya podés iniciar sesión.', 'success')
+        return redirect(url_for('main.login'))
+    return render_template('register.html', form=form)
+
+# --- RUTAS DE TICKETS ---
+@bp.route('/')
+@login_required
+def lista_tickets():
+    tickets = Ticket.query.order_by(Ticket.prioridad.asc(), Ticket.fecha_creacion.desc()).all()
+    return render_template('lista_tickets.html', tickets=tickets)
+
+@bp.route('/ticket/<int:ticket_id>', methods=['GET', 'POST'])
+@login_required
+def detalle_ticket(ticket_id):
+    ticket = Ticket.query.get_or_404(ticket_id)
+    nota_form = NotaForm()
+    observacion_form = ObservacionForm()
+    
+    if nota_form.validate_on_submit() and nota_form.submit_nota.data:
+        try:
+            nueva_nota = Nota(contenido=nota_form.contenido.data, ticket_id=ticket.id)
+            db.session.add(nueva_nota)
+            db.session.commit()
+            flash('Nota agregada exitosamente.', 'success')
+        except Exception as e:
+            db.session.rollback()
+            flash('Error al agregar la nota.', 'danger')
+        return redirect(url_for('main.detalle_ticket', ticket_id=ticket.id))
+    
+    if observacion_form.validate_on_submit() and observacion_form.submit_observacion.data:
+        try:
+            nueva_observacion = Observacion(contenido=observacion_form.contenido.data, ticket_id=ticket.id)
+            db.session.add(nueva_observacion)
+            db.session.commit()
+            flash('Observación agregada exitosamente.', 'success')
+        except Exception as e:
+            db.session.rollback()
+            flash('Error al agregar la observación.', 'danger')
+        return redirect(url_for('main.detalle_ticket', ticket_id=ticket.id))
+    
+    return render_template('detalle_ticket.html', ticket=ticket, nota_form=nota_form, observacion_form=observacion_form)
+
+@bp.route('/nuevo', methods=['GET', 'POST'])
+@login_required
+def crear_ticket():
+    form = TicketForm()
+    if form.validate_on_submit():
+        try:
+            # Crear el ticket
+            ticket = Ticket(
+                titulo=form.titulo.data,
+                descripcion=form.descripcion.data,
+                mes_realizacion=form.mes_realizacion.data,
+                prioridad=form.prioridad.data,
+                estado=form.estado.data,
+                url=form.url.data,
+                creador=current_user,
+                asignado=form.asignado.data
+            )
+            
+            if ticket.estado == 'Finalizado':
+                ticket.fecha_finalizado = datetime.utcnow()
+            
+            db.session.add(ticket)
+            db.session.flush()  # Para obtener el ID del ticket
+
+            # Agregar notas y observaciones iniciales si existen
+            if form.notas.data and form.notas.data.strip():
+                nota_inicial = Nota(contenido=form.notas.data.strip(), ticket_id=ticket.id)
+                db.session.add(nota_inicial)
+            
+            if form.observaciones.data and form.observaciones.data.strip():
+                observacion_inicial = Observacion(contenido=form.observaciones.data.strip(), ticket_id=ticket.id)
+                db.session.add(observacion_inicial)
+
+            # Procesar archivos subidos
+            archivos_guardados = 0
+            fotos_guardadas = 0
+            
+            # Procesar fotos
+            if 'fotos' in request.files:
+                fotos = request.files.getlist('fotos')
+                for foto in fotos:
+                    if foto and foto.filename and allowed_file(foto.filename, 'image'):
+                        filename = save_uploaded_file(foto, 'foto')
+                        if filename:
+                            nueva_foto = Foto(nombre_archivo=filename, ticket_id=ticket.id)
+                            db.session.add(nueva_foto)
+                            fotos_guardadas += 1
+            
+            # Procesar archivos
+            if 'archivos' in request.files:
+                archivos = request.files.getlist('archivos')
+                for archivo in archivos:
+                    if archivo and archivo.filename and allowed_file(archivo.filename):
+                        filename = save_uploaded_file(archivo, 'arch')
+                        if filename:
+                            nuevo_archivo = Archivo(nombre_archivo=filename, ticket_id=ticket.id)
+                            db.session.add(nuevo_archivo)
+                            archivos_guardados += 1
+
+            db.session.commit()
+            
+            mensaje = f'¡Ticket creado con éxito!'
+            if fotos_guardadas > 0:
+                mensaje += f' Se guardaron {fotos_guardadas} foto(s).'
+            if archivos_guardados > 0:
+                mensaje += f' Se guardaron {archivos_guardados} archivo(s).'
+            
+            flash(mensaje, 'success')
+            return redirect(url_for('main.lista_tickets'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al crear el ticket: {str(e)}', 'danger')
+            print(f"Error creando ticket: {e}")
+    
+    return render_template('crear_ticket.html', form=form, titulo_pagina='Nuevo Ticket')
+
+@bp.route('/ticket/<int:ticket_id>/editar', methods=['GET', 'POST'])
+@login_required
+def editar_ticket(ticket_id):
+    ticket = Ticket.query.get_or_404(ticket_id)
+    form = TicketForm(obj=ticket)
+    
+    if form.validate_on_submit():
+        try:
+            # Actualizar campos básicos del ticket
+            ticket.titulo = form.titulo.data
+            ticket.mes_realizacion = form.mes_realizacion.data
+            ticket.asignado = form.asignado.data
+            ticket.prioridad = form.prioridad.data
+            ticket.descripcion = form.descripcion.data
+            ticket.estado = form.estado.data
+            ticket.url = form.url.data
+
+            # Manejar fecha de finalización
+            if ticket.estado == 'Finalizado' and not ticket.fecha_finalizado:
+                ticket.fecha_finalizado = datetime.utcnow()
+            elif ticket.estado != 'Finalizado':
+                ticket.fecha_finalizado = None
+            
+            # Agregar nuevas notas y observaciones si existen
+            if form.notas.data and form.notas.data.strip():
+                nueva_nota = Nota(contenido=form.notas.data.strip(), ticket_id=ticket.id)
+                db.session.add(nueva_nota)
+            
+            if form.observaciones.data and form.observaciones.data.strip():
+                nueva_observacion = Observacion(contenido=form.observaciones.data.strip(), ticket_id=ticket.id)
+                db.session.add(nueva_observacion)
+
+            # Procesar nuevos archivos
+            archivos_guardados = 0
+            fotos_guardadas = 0
+            
+            # Procesar nuevas fotos
+            if 'fotos' in request.files:
+                fotos = request.files.getlist('fotos')
+                for foto in fotos:
+                    if foto and foto.filename and allowed_file(foto.filename, 'image'):
+                        filename = save_uploaded_file(foto, 'foto')
+                        if filename:
+                            nueva_foto = Foto(nombre_archivo=filename, ticket_id=ticket.id)
+                            db.session.add(nueva_foto)
+                            fotos_guardadas += 1
+            
+            # Procesar nuevos archivos
+            if 'archivos' in request.files:
+                archivos = request.files.getlist('archivos')
+                for archivo in archivos:
+                    if archivo and archivo.filename and allowed_file(archivo.filename):
+                        filename = save_uploaded_file(archivo, 'arch')
+                        if filename:
+                            nuevo_archivo = Archivo(nombre_archivo=filename, ticket_id=ticket.id)
+                            db.session.add(nuevo_archivo)
+                            archivos_guardados += 1
+            
+            db.session.commit()
+            
+            mensaje = f'¡Ticket actualizado con éxito!'
+            if fotos_guardadas > 0:
+                mensaje += f' Se añadieron {fotos_guardadas} foto(s) nuevas.'
+            if archivos_guardados > 0:
+                mensaje += f' Se añadieron {archivos_guardados} archivo(s) nuevos.'
+            
+            flash(mensaje, 'success')
+            return redirect(url_for('main.detalle_ticket', ticket_id=ticket.id))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al actualizar el ticket: {str(e)}', 'danger')
+            print(f"Error actualizando ticket: {e}")
+    
+    # Limpiar los campos de notas y observaciones para que aparezcan vacíos
+    form.notas.data = ""
+    form.observaciones.data = ""
+    
+    return render_template('editar_ticket.html', form=form, titulo_pagina='Editar Ticket', ticket=ticket)
+
+@bp.route('/ticket/<int:ticket_id>/borrar', methods=['POST'])
+@login_required
+def borrar_ticket(ticket_id):
+    ticket = Ticket.query.get_or_404(ticket_id)
+    
+    try:
+        # Borrar archivos físicos
+        for foto in ticket.fotos:
+            try:
+                os.remove(os.path.join(current_app.config['UPLOAD_FOLDER'], foto.nombre_archivo))
+            except OSError:
+                pass
+        
+        for archivo in ticket.archivos:
+            try:
+                os.remove(os.path.join(current_app.config['UPLOAD_FOLDER'], archivo.nombre_archivo))
+            except OSError:
+                pass
+        
+        db.session.delete(ticket)
+        db.session.commit()
+        flash('El ticket ha sido eliminado exitosamente.', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash('Error al eliminar el ticket.', 'danger')
+        print(f"Error borrando ticket: {e}")
+    
+    return redirect(url_for('main.lista_tickets'))
+
+@bp.route('/foto/<int:foto_id>/borrar', methods=['POST'])
+@login_required
+def borrar_foto(foto_id):
+    foto = Foto.query.get_or_404(foto_id)
+    ticket_id = foto.ticket_id
+    
+    try:
+        # Borrar archivo físico
+        try:
+            os.remove(os.path.join(current_app.config['UPLOAD_FOLDER'], foto.nombre_archivo))
+        except OSError:
+            pass
+        
+        db.session.delete(foto)
+        db.session.commit()
+        flash('Foto eliminada exitosamente.', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash('Error al eliminar la foto.', 'danger')
+        print(f"Error borrando foto: {e}")
+    
+    return redirect(url_for('main.editar_ticket', ticket_id=ticket_id))
+
+@bp.route('/archivo/<int:archivo_id>/borrar', methods=['POST'])
+@login_required
+def borrar_archivo(archivo_id):
+    archivo = Archivo.query.get_or_404(archivo_id)
+    ticket_id = archivo.ticket_id
+    
+    try:
+        # Borrar archivo físico
+        try:
+            os.remove(os.path.join(current_app.config['UPLOAD_FOLDER'], archivo.nombre_archivo))
+        except OSError:
+            pass
+        
+        db.session.delete(archivo)
+        db.session.commit()
+        flash('Archivo eliminado exitosamente.', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash('Error al eliminar el archivo.', 'danger')
+        print(f"Error borrando archivo: {e}")
+    
+    return redirect(url_for('main.editar_ticket', ticket_id=ticket_id))
+
+======================================================================
+### ARCHIVO 7: `app/templates/base.html`
+======================================================================
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titulo %}Sistema de Tickets{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link href="https://unpkg.com/filepond/dist/filepond.css" rel="stylesheet">
+    <link href="https://unpkg.com/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css" rel="stylesheet">
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+        <div class="container">
+            <a class="navbar-brand" href="{{ url_for('main.lista_tickets') }}"> <i class="bi bi-ticket-detailed"></i> Gestor de Tickets</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    {% if current_user.is_authenticated %}
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.lista_tickets') }}">Ver Tickets</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.crear_ticket') }}">Crear Ticket</a></li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+                                <i class="bi bi-person-circle"></i> {{ current_user.nombre_completo or current_user.email }}
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-dark">
+                                <li><a class="dropdown-item" href="{{ url_for('main.logout') }}">Cerrar Sesión</a></li>
+                            </ul>
+                        </li>
+                    {% else %}
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.login') }}">Login</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.register') }}">Registrarse</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+    <main class="container py-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        {% block contenido %}{% endblock %}
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/filepond-plugin-image-preview/dist/filepond-plugin-image-preview.js"></script>
+    <script src="https://unpkg.com/filepond/dist/filepond.js"></script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
+
+======================================================================
+### ARCHIVO 8: `app/templates/lista_tickets.html`
+======================================================================
+{% extends 'base.html' %}
+{% block titulo %}Lista de Tickets{% endblock %}
+{% block contenido %}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Gestor de Tickets</h1>
+        <a href="{{ url_for('main.crear_ticket') }}" class="btn btn-primary btn-lg"><i class="bi bi-plus-circle"></i> Agregar Ticket</a>
+    </div>
+    {% for ticket in tickets %}
+    <a href="{{ url_for('main.detalle_ticket', ticket_id=ticket.id) }}" class="card mb-3 text-decoration-none text-dark shadow-sm">
+        <div class="row g-0">
+            <div class="col-md-2 d-flex align-items-center justify-content-center p-2" style="background-color: #f8f9fa;">
+                {% set primera_foto = ticket.fotos.first() %}
+                {% if primera_foto %}
+                    <img src="{{ url_for('static', filename='uploads/' + primera_foto.nombre_archivo) }}" class="img-fluid rounded" alt="Foto del Ticket" style="max-height: 120px; object-fit: cover;">
+                {% else %}
+                    <i class="bi bi-ticket-detailed" style="font-size: 64px; color: #ccc;"></i>
+                {% endif %}
+            </div>
+            <div class="col-md-10">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <h5 class="card-title">{{ ticket.titulo }}</h5>
+                        <span class="badge 
+                            {% if ticket.estado == 'Finalizado' %}bg-success
+                            {% elif ticket.estado == 'En Proceso' %}bg-warning text-dark
+                            {% else %}bg-primary
+                            {% endif %}">{{ ticket.estado }}</span>
+                    </div>
+                    <p class="card-text mb-1"><small class="text-muted">Asignado a: {{ ticket.asignado.nombre_completo if ticket.asignado else 'Sin Asignar' }}</small></p>
+                    <p class="card-text"><small class="text-muted">Prioridad: 
+                        {% if ticket.prioridad == '1' %}Urgente
+                        {% elif ticket.prioridad == '2' %}Esta Semana
+                        {% else %}Este Mes
+                        {% endif %}
+                    </small></p>
+                </div>
+            </div>
+        </div>
+    </a>
+    {% else %}
+        <div class="alert alert-info">No hay tickets para mostrar. ¡Creá el primero!</div>
+    {% endfor %}
+{% endblock %}
+
+======================================================================
+### ARCHIVO 9: `app/templates/detalle_ticket.html`
+======================================================================
+{% extends 'base.html' %}
+{% block titulo %}Detalle del Ticket #{{ ticket.id }}{% endblock %}
+{% block contenido %}
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h3 class="mb-0">#{{ ticket.id }} - {{ ticket.titulo }}</h3>
+        <div>
+            <a href="{{ url_for('main.editar_ticket', ticket_id=ticket.id) }}" class="btn btn-warning btn-sm"><i class="bi bi-pencil-fill"></i> Editar</a>
+            <form action="{{ url_for('main.borrar_ticket', ticket_id=ticket.id) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Estás seguro de que querés borrar este ticket?');">
+                <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-trash-fill"></i> Borrar</button>
+            </form>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row border-bottom pb-3 mb-3">
+            <div class="col-md-6">
+                <p><strong>Estado:</strong> {{ ticket.estado }}</p>
+                <p><strong>Prioridad:</strong> 
+                    {% if ticket.prioridad == '1' %} <span class="badge bg-danger">1 - Urgente</span>
+                    {% elif ticket.prioridad == '2' %} <span class="badge bg-warning text-dark">2 - Esta Semana</span>
+                    {% else %} <span class="badge bg-info text-dark">3 - Este Mes</span>
+                    {% endif %}
+                </p>
+                <p><strong>Creado por:</strong> {{ ticket.creador.nombre_completo if ticket.creador else 'N/A' }}</p>
+                <p><strong>Asignado a:</strong> {{ ticket.asignado.nombre_completo if ticket.asignado else 'Sin Asignar' }}</p>
+            </div>
+            <div class="col-md-6">
+                <p><strong>Fecha Creación:</strong> {{ ticket.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</p>
+                <p><strong>Mes a Realizar:</strong> {{ ticket.mes_realizacion or 'No especificado' }}</p>
+                {% if ticket.fecha_finalizado %}
+                <p><strong>Fecha Finalizado:</strong> {{ ticket.fecha_finalizado.strftime('%d/%m/%Y %H:%M') }}</p>
+                {% endif %}
+                {% if ticket.url %}
+                <p><strong>URL:</strong> <a href="{{ ticket.url }}" target="_blank">Abrir enlace</a></p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="mb-3">
+            <h4>Descripción</h4>
+            <p>{{ ticket.descripcion|nl2br }}</p>
+        </div>
+        <div class="mb-3">
+            <hr>
+            <h4>Notas</h4>
+            {% for nota in ticket.notas %}
+                <div class="alert alert-secondary">
+                    <p class="mb-0">{{ nota.contenido|nl2br }}</p>
+                    <small class="text-muted">Agregada el: {{ nota.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</small>
+                </div>
+            {% else %}
+                <p>No hay notas.</p>
+            {% endfor %}
+            <form method="POST" action="" novalidate>
+                {{ nota_form.hidden_tag() }}
+                <div class="mb-2">
+                    {{ nota_form.contenido.label(class="form-label") }}
+                    {{ nota_form.contenido(class="form-control", rows=2) }}
+                </div>
+                {{ nota_form.submit_nota(class="btn btn-secondary btn-sm") }}
+            </form>
+        </div>
+        <div class="mb-3">
+            <hr>
+            <h4>Observaciones</h4>
+            {% for observacion in ticket.observaciones %}
+                 <div class="alert alert-light border">
+                    <p class="mb-0">{{ observacion.contenido|nl2br }}</p>
+                    <small class="text-muted">Agregada el: {{ observacion.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</small>
+                </div>
+            {% else %}
+                <p>No hay observaciones.</p>
+            {% endfor %}
+            <form method="POST" action="" novalidate>
+                {{ observacion_form.hidden_tag() }}
+                 <div class="mb-2">
+                    {{ observacion_form.contenido.label(class="form-label") }}
+                    {{ observacion_form.contenido(class="form-control", rows=2) }}
+                </div>
+                {{ observacion_form.submit_observacion(class="btn btn-secondary btn-sm") }}
+            </form>
+        </div>
+        <hr>
+        <h4>Fotos</h4>
+        <div class="row">
+            {% for foto in ticket.fotos %}
+            <div class="col-md-3">
+                <a href="{{ url_for('static', filename='uploads/' + foto.nombre_archivo) }}" target="_blank">
+                    <img src="{{ url_for('static', filename='uploads/' + foto.nombre_archivo) }}" class="img-fluid mb-2 border rounded">
+                </a>
+            </div>
+            {% else %}
+            <p>No hay fotos adjuntas.</p>
+            {% endfor %}
+        </div>
+        <hr>
+        <h4>Archivos</h4>
+        <ul>
+            {% for archivo in ticket.archivos %}
+            <li><a href="{{ url_for('static', filename='uploads/' + archivo.nombre_archivo) }}" download>{{ archivo.nombre_archivo }}</a></li>
+            {% else %}
+            <li>No hay archivos adjuntos.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+<a href="{{ url_for('main.lista_tickets') }}" class="btn btn-dark mt-3"><i class="bi bi-arrow-left"></i> Volver a la lista</a>
+{% endblock %}
+
+======================================================================
+### ARCHIVO 10: `app/templates/crear_ticket.html`
+======================================================================
+{% extends 'base.html' %}
+{% block contenido %}
+<div class="card shadow-sm">
+    <div class="card-header bg-dark text-white">
+        <h3>{{ titulo_pagina }}</h3>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="" novalidate enctype="multipart/form-data">
+            {{ form.hidden_tag() }}
+            <div class="row">
+                <div class="col-md-8 mb-3">
+                    {{ form.titulo.label(class="form-label") }}
+                    {{ form.titulo(class="form-control form-control-lg") }}
+                    {% for error in form.titulo.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.prioridad.label(class="form-label") }}
+                    {{ form.prioridad(class="form-select form-select-lg") }}
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    {{ form.asignado.label(class="form-label") }}
+                    {{ form.asignado(class="form-select") }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.mes_realizacion.label(class="form-label") }}
+                    {{ form.mes_realizacion(class="form-select") }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.estado.label(class="form-label") }}
+                    {{ form.estado(class="form-select") }}
+                </div>
+            </div>
+            <div class="mb-3">
+                {{ form.descripcion.label(class="form-label") }}
+                {{ form.descripcion(class="form-control", rows=4) }}
+                {% for error in form.descripcion.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+            <div class="mb-3">
+                {{ form.notas.label(class="form-label") }}
+                <small class="text-muted">(Opcional - Notas iniciales)</small>
+                {{ form.notas(class="form-control", rows=3) }}
+            </div>
+            <div class="mb-3">
+                {{ form.observaciones.label(class="form-label") }}
+                <small class="text-muted">(Opcional - Observaciones iniciales)</small>
+                {{ form.observaciones(class="form-control", rows=3) }}
+            </div>
+            <div class="mb-3">
+                {{ form.url.label(class="form-label") }}
+                {{ form.url(class="form-control", placeholder="https://ejemplo.com") }}
+                {% for error in form.url.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+            
+            <hr class="my-4">
+            <h4>Archivos Adjuntos</h4>
+            
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Subir Fotos</label>
+                    <small class="text-muted d-block">Formatos permitidos: JPG, PNG, GIF, WebP</small>
+                    <input type="file" name="fotos" multiple accept="image/*" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Subir Archivos</label>
+                    <small class="text-muted d-block">Formatos permitidos: PDF, DOC, XLS, TXT, ZIP, etc.</small>
+                    <input type="file" name="archivos" multiple class="form-control">
+                </div>
+            </div>
+            
+            <div class="d-grid mt-4">
+                {{ form.submit(class="btn btn-primary btn-lg") }}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="mt-3">
+    <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-secondary">
+        <i class="bi bi-arrow-left"></i> Volver a la lista
+    </a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Agregar preview de imágenes
+    const fotoInput = document.querySelector('input[name="fotos"]');
+    if (fotoInput) {
+        fotoInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            let previewContainer = document.getElementById('foto-preview');
+            
+            if (!previewContainer) {
+                previewContainer = document.createElement('div');
+                previewContainer.id = 'foto-preview';
+                previewContainer.className = 'mt-2 row';
+                fotoInput.parentNode.appendChild(previewContainer);
+            }
+            
+            previewContainer.innerHTML = '';
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const col = document.createElement('div');
+                        col.className = 'col-md-3 mb-2';
+                        col.innerHTML = `
+                            <img src="${e.target.result}" class="img-thumbnail" style="height: 100px; object-fit: cover;">
+                            <small class="d-block text-truncate">${file.name}</small>
+                        `;
+                        previewContainer.appendChild(col);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+    }
+    
+    // Preview de archivos
+    const archivoInput = document.querySelector('input[name="archivos"]');
+    if (archivoInput) {
+        archivoInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            let previewContainer = document.getElementById('archivo-preview');
+            
+            if (!previewContainer) {
+                previewContainer = document.createElement('div');
+                previewContainer.id = 'archivo-preview';
+                previewContainer.className = 'mt-2';
+                archivoInput.parentNode.appendChild(previewContainer);
+            }
+            
+            previewContainer.innerHTML = '';
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const div = document.createElement('div');
+                div.className = 'alert alert-light py-2 mb-1 d-flex align-items-center';
+                div.innerHTML = `
+                    <i class="bi bi-file-earmark-text me-2"></i>
+                    <span class="text-truncate">${file.name}</span>
+                    <small class="ms-auto text-muted">${(file.size / 1024).toFixed(1)} KB</small>
+                `;
+                previewContainer.appendChild(div);
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
+======================================================================
+### ARCHIVO 11: `app/templates/editar_ticket.html`
+======================================================================
+{% extends 'base.html' %}
+{% block contenido %}
+<div class="card shadow-sm">
+    <div class="card-header bg-dark text-white">
+        <h3>{{ titulo_pagina }}</h3>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="" novalidate enctype="multipart/form-data">
+            {{ form.hidden_tag() }}
+            
+            <div class="row">
+                <div class="col-md-8 mb-3">
+                    {{ form.titulo.label(class="form-label") }}
+                    {{ form.titulo(class="form-control form-control-lg") }}
+                    {% for error in form.titulo.errors %}
+                        <div class="text-danger small">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.prioridad.label(class="form-label") }}
+                    {{ form.prioridad(class="form-select form-select-lg") }}
+                </div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    {{ form.asignado.label(class="form-label") }}
+                    {{ form.asignado(class="form-select") }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.mes_realizacion.label(class="form-label") }}
+                    {{ form.mes_realizacion(class="form-select") }}
+                </div>
+                <div class="col-md-4 mb-3">
+                    {{ form.estado.label(class="form-label") }}
+                    {{ form.estado(class="form-select") }}
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                {{ form.descripcion.label(class="form-label") }}
+                {{ form.descripcion(class="form-control", rows=4) }}
+                {% for error in form.descripcion.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+            
+            <div class="mb-3">
+                {{ form.notas.label(class="form-label") }}
+                <small class="text-muted">(Agregar nuevas notas - opcional)</small>
+                {{ form.notas(class="form-control", rows=3, placeholder="Escribir nuevas notas aquí...") }}
+            </div>
+            
+            <div class="mb-3">
+                {{ form.observaciones.label(class="form-label") }}
+                <small class="text-muted">(Agregar nuevas observaciones - opcional)</small>
+                {{ form.observaciones(class="form-control", rows=3, placeholder="Escribir nuevas observaciones aquí...") }}
+            </div>
+            
+            <div class="mb-3">
+                {{ form.url.label(class="form-label") }}
+                {{ form.url(class="form-control", placeholder="https://ejemplo.com") }}
+                {% for error in form.url.errors %}
+                    <div class="text-danger small">{{ error }}</div>
+                {% endfor %}
+            </div>
+
+            <hr class="my-4">
+            <h4>Archivos Adjuntos</h4>
+
+            <!-- Fotos Existentes -->
+            {% if ticket.fotos %}
+            <div class="mb-4">
+                <h5>Fotos Actuales</h5>
+                <div class="row">
+                    {% for foto in ticket.fotos %}
+                    <div class="col-md-3 mb-3">
+                        <div class="card">
+                            <img src="{{ url_for('static', filename='uploads/' + foto.nombre_archivo) }}" 
+                                 class="card-img-top" style="height: 150px; object-fit: cover;"
+                                 alt="Foto del ticket">
+                            <div class="card-body p-2 text-center">
+                                <form method="POST" action="{{ url_for('main.borrar_foto', foto_id=foto.id) }}" 
+                                      onsubmit="return confirm('¿Estás seguro de borrar esta foto?');" class="d-inline">
+                                    <button type="submit" class="btn btn-danger btn-sm">
+                                        <i class="bi bi-trash-fill"></i> Borrar
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Archivos Existentes -->
+            {% if ticket.archivos %}
+            <div class="mb-4">
+                <h5>Archivos Actuales</h5>
+                {% for archivo in ticket.archivos %}
+                <div class="alert alert-secondary d-flex justify-content-between align-items-center py-2 mb-2">
+                    <div>
+                        <i class="bi bi-file-earmark-text me-2"></i>
+                        <a href="{{ url_for('static', filename='uploads/' + archivo.nombre_archivo) }}" 
+                           download="{{ archivo.nombre_archivo }}" class="text-decoration-none">
+                            {{ archivo.nombre_archivo }}
+                        </a>
+                    </div>
+                    <form method="POST" action="{{ url_for('main.borrar_archivo', archivo_id=archivo.id) }}" 
+                          onsubmit="return confirm('¿Estás seguro de borrar este archivo?');" class="d-inline">
+                        <button type="submit" class="btn btn-danger btn-sm">
+                            <i class="bi bi-trash-fill"></i> Borrar
+                        </button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Subir Nuevos Archivos -->
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Agregar Nuevas Fotos</label>
+                    <small class="text-muted d-block">Formatos permitidos: JPG, PNG, GIF, WebP</small>
+                    <input type="file" name="fotos" multiple accept="image/*" class="form-control">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Agregar Nuevos Archivos</label>
+                    <small class="text-muted d-block">Formatos permitidos: PDF, DOC, XLS, TXT, ZIP, etc.</small>
+                    <input type="file" name="archivos" multiple class="form-control">
+                </div>
+            </div>
+            
+            <div class="d-grid mt-4">
+                {{ form.submit(class="btn btn-primary btn-lg", value="Actualizar Ticket") }}
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="mt-3">
+    <a href="{{ url_for('main.detalle_ticket', ticket_id=ticket.id) }}" class="btn btn-secondary">
+        <i class="bi bi-arrow-left"></i> Volver al detalle
+    </a>
+    <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-list-ul"></i> Lista de tickets
+    </a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Preview de nuevas fotos
+    const fotoInput = document.querySelector('input[name="fotos"]');
+    if (fotoInput) {
+        fotoInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            let previewContainer = document.getElementById('foto-preview');
+            
+            if (!previewContainer) {
+                previewContainer = document.createElement('div');
+                previewContainer.id = 'foto-preview';
+                previewContainer.className = 'mt-2 row';
+                fotoInput.parentNode.appendChild(previewContainer);
+            }
+            
+            previewContainer.innerHTML = '';
+            
+            if (files.length > 0) {
+                const title = document.createElement('h6');
+                title.textContent = 'Vista previa de nuevas fotos:';
+                title.className = 'col-12 text-muted';
+                previewContainer.appendChild(title);
+            }
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const col = document.createElement('div');
+                        col.className = 'col-md-3 mb-2';
+                        col.innerHTML = `
+                            <div class="card border-success">
+                                <img src="${e.target.result}" class="card-img-top" style="height: 100px; object-fit: cover;">
+                                <div class="card-body p-2">
+                                    <small class="d-block text-truncate text-success">NUEVO: ${file.name}</small>
+                                </div>
+                            </div>
+                        `;
+                        previewContainer.appendChild(col);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+    }
+    
+    // Preview de nuevos archivos
+    const archivoInput = document.querySelector('input[name="archivos"]');
+    if (archivoInput) {
+        archivoInput.addEventListener('change', function(e) {
+            const files = e.target.files;
+            let previewContainer = document.getElementById('archivo-preview');
+            
+            if (!previewContainer) {
+                previewContainer = document.createElement('div');
+                previewContainer.id = 'archivo-preview';
+                previewContainer.className = 'mt-2';
+                archivoInput.parentNode.appendChild(previewContainer);
+            }
+            
+            previewContainer.innerHTML = '';
+            
+            if (files.length > 0) {
+                const title = document.createElement('h6');
+                title.textContent = 'Vista previa de nuevos archivos:';
+                title.className = 'text-muted mb-2';
+                previewContainer.appendChild(title);
+            }
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const div = document.createElement('div');
+                div.className = 'alert alert-success py-2 mb-1 d-flex align-items-center';
+                div.innerHTML = `
+                    <i class="bi bi-file-earmark-plus me-2"></i>
+                    <span class="text-truncate">NUEVO: ${file.name}</span>
+                    <small class="ms-auto text-muted">${(file.size / 1024).toFixed(1)} KB</small>
+                `;
+                previewContainer.appendChild(div);
+            }
+        });
+    }
+});
+</script>
+{% endblock %}
+
+======================================================================
+### ARCHIVO 12: `app/templates/login.html`
+======================================================================
+{% extends "base.html" %}
+{% block contenido %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="card-title text-center mb-4">Iniciar Sesión</h1>
+                <form action="" method="post" novalidate>
+                    {{ form.hidden_tag() }}
+                    <div class="mb-3">
+                        {{ form.email.label(class="form-label") }}
+                        {{ form.email(class="form-control") }}
+                        {% for error in form.email.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-3">
+                        {{ form.password.label(class="form-label") }}
+                        {{ form.password(class="form-control") }}
+                        {% for error in form.password.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-3 form-check">
+                        {{ form.remember_me(class="form-check-input") }}
+                        {{ form.remember_me.label(class="form-check-label") }}
+                    </div>
+                    <div class="d-grid">
+                        {{ form.submit(class="btn btn-primary btn-lg") }}
+                    </div>
+                </form>
+                <p class="text-center mt-3">
+                    ¿Nuevo Usuario? <a href="{{ url_for('main.register') }}">¡Registrate acá!</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+======================================================================
+### ARCHIVO 13: `app/templates/register.html`
+======================================================================
+{% extends "base.html" %}
+{% block contenido %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="card-title text-center mb-4">Registro de Usuario</h1>
+                <form action="" method="post" novalidate>
+                    {{ form.hidden_tag() }}
+                    <div class="mb-3">
+                        {{ form.nombre_completo.label(class="form-label") }}
+                        {{ form.nombre_completo(class="form-control") }}
+                        {% for error in form.nombre_completo.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-3">
+                        {{ form.email.label(class="form-label") }}
+                        {{ form.email(class="form-control") }}
+                        {% for error in form.email.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-3">
+                        {{ form.password.label(class="form-label") }}
+                        {{ form.password(class="form-control") }}
+                        {% for error in form.password.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-3">
+                        {{ form.password2.label(class="form-label") }}
+                        {{ form.password2(class="form-control") }}
+                        {% for error in form.password2.errors %}
+                            <span class="text-danger small">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="d-grid mt-4">
+                        {{ form.submit(class="btn btn-primary btn-lg") }}
+                    </div>
+                </form>
+                <p class="text-center mt-3">
+                    ¿Ya tenés una cuenta? <a href="{{ url_for('main.login') }}">¡Iniciá sesión!</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

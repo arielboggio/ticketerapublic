@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ titulo_pagina }} - Tickets Pro{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white py-3">
+                <h3 class="mb-0">
+                    <i class="bi bi-plus-circle me-2"></i>{{ titulo_pagina }}
+                </h3>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="" novalidate enctype="multipart/form-data" id="ticketForm">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="row mobile-stack">
+                        <div class="col-md-8 mb-3">
+                            {{ form.titulo.label(class="form-label fs-5 fw-bold") }}
+                            {{ form.titulo(class="form-control form-control-lg mobile-friendly", placeholder="Ej: Reparar puerta principal") }}
+                            {% for error in form.titulo.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.prioridad.label(class="form-label fs-5 fw-bold") }}
+                            {{ form.prioridad(class="form-select form-select-lg mobile-friendly") }}
+                        </div>
+                    </div>
+
+                    <div class="row mobile-stack">
+                        <div class="col-md-4 mb-3">
+                            {{ form.asignado.label(class="form-label fw-bold") }}
+                            {{ form.asignado(class="form-select mobile-friendly") }}
+                            {% for error in form.asignado.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.mes_realizacion.label(class="form-label fw-bold") }}
+                            {{ form.mes_realizacion(class="form-select mobile-friendly") }}
+                            {% for error in form.mes_realizacion.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.estado.label(class="form-label fw-bold") }}
+                            {{ form.estado(class="form-select mobile-friendly") }}
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.descripcion.label(class="form-label fs-5 fw-bold") }}
+                        {{ form.descripcion(class="form-control mobile-friendly", rows=4, placeholder="Describí el trabajo que hay que hacer...") }}
+                        {% for error in form.descripcion.errors %}
+                            <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="row mobile-stack">
+                        <div class="col-md-6 mb-3">
+                            {{ form.notas.label(class="form-label fw-bold") }}
+                            <small class="text-muted d-block mb-2">Información adicional (opcional)</small>
+                            {{ form.notas(class="form-control mobile-friendly", rows=3, placeholder="Notas adicionales...") }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            {{ form.observaciones.label(class="form-label fw-bold") }}
+                            <small class="text-muted d-block mb-2">Comentarios especiales (opcional)</small>
+                            {{ form.observaciones(class="form-control mobile-friendly", rows=3, placeholder="Observaciones especiales...") }}
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.url.label(class="form-label fw-bold") }}
+                        <small class="text-muted d-block mb-2">Link relacionado (opcional)</small>
+                        {{ form.url(class="form-control mobile-friendly", placeholder="https://ejemplo.com") }}
+                        {% for error in form.url.errors %}
+                            <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <hr class="my-4">
+                    
+                    <h4 class="fw-bold mb-3"><i class="bi bi-paperclip"></i> Fotos y Archivos</h4>
+                    
+                    <div class="mb-4">
+                        <label class="form-label fw-bold"><i class="bi bi-image"></i> Fotos</label>
+                        <div>
+                            <input type="file" id="fotoInput" name="fotos" multiple accept="image/*" class="d-none">
+                            <button type="button" class="btn btn-outline-primary mobile-friendly" onclick="document.getElementById('fotoInput').click()">
+                                <i class="bi bi-folder"></i> Seleccionar Fotos
+                            </button>
+                        </div>
+                        <div class="row mt-3" id="fotoPreview"></div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold"><i class="bi bi-file-earmark"></i> Otros Archivos</label>
+                         <small class="text-muted d-block mb-2">PDF, DOC, XLS, TXT, ZIP, etc.</small>
+                        <div>
+                            <input type="file" name="archivos" multiple class="d-none" id="archivoInput">
+                            <button type="button" class="btn btn-outline-secondary mobile-friendly" onclick="document.getElementById('archivoInput').click()">
+                                <i class="bi bi-upload"></i> Subir Archivo
+                            </button>
+                        </div>
+                        <div class="mt-3" id="archivoPreview"></div>
+                    </div>
+                    
+                    <div class="row mobile-stack mt-5">
+                        <div class="col-md-6 mb-2">
+                            <a href="{{ url_for('main.dashboard') }}" class="btn btn-secondary btn-lg w-100 mobile-friendly">
+                                <i class="bi bi-arrow-left"></i> Cancelar
+                            </a>
+                        </div>
+                        <div class="col-md-6 mb-2">
+                            {{ form.submit(class="btn btn-primary btn-lg w-100 mobile-friendly", value="🎉 Crear Ticket") }}
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Referencias DOM
+    const fotoInput = document.getElementById('fotoInput');
+    const archivoInput = document.getElementById('archivoInput');
+    const fotoPreview = document.getElementById('fotoPreview');
+    const archivoPreview = document.getElementById('archivoPreview');
+
+    // Eventos de input
+    fotoInput.addEventListener('change', function() {
+        handleFiles(this.files, 'image');
+    });
+    
+    archivoInput.addEventListener('change', function() {
+        handleFiles(this.files, 'file');
+    });
+    
+    // Función para manejar archivos
+    function handleFiles(files, type) {
+        const previewContainer = type === 'image' ? fotoPreview : archivoPreview;
+        
+        Array.from(files).forEach(file => {
+            if (type === 'image' && file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    addImagePreview(e.target.result, file.name, previewContainer);
+                };
+                reader.readAsDataURL(file);
+            } else if (type === 'file') {
+                addFilePreview(file.name, file.size, previewContainer);
+            }
+        });
+    }
+    
+    // Agregar preview de imagen
+    function addImagePreview(src, name, container) {
+        const div = document.createElement('div');
+        div.className = 'col-6 col-md-4 col-lg-3 mb-3';
+        div.innerHTML = `
+            <div class="card border-success position-relative">
+                <img src="${src}" class="card-img-top photo-preview" style="height: 120px; object-fit: cover;" alt="${name}">
+                <div class="card-body p-2">
+                    <small class="text-success fw-bold d-block">✓ NUEVA</small>
+                    <small class="text-truncate d-block" title="${name}">${name}</small>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1" onclick="this.closest('.col-6, .col-md-4, .col-lg-3').remove()">
+                    <i class="bi bi-x"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(div);
+    }
+    
+    // Agregar preview de archivo
+    function addFilePreview(name, size, container) {
+        const div = document.createElement('div');
+        div.className = 'alert alert-success d-flex justify-content-between align-items-center py-2 mb-2';
+        div.innerHTML = `
+            <div class="d-flex align-items-center flex-grow-1" style="min-width: 0;">
+                <i class="bi bi-file-earmark-plus me-2"></i>
+                <span class="text-truncate">✓ NUEVO: ${name}</span>
+            </div>
+            <div class="d-flex align-items-center flex-shrink-0">
+                <small class="text-muted me-2">${(size / 1024).toFixed(1)} KB</small>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('.alert').remove()">
+                    <i class="bi bi-x"></i>
+                </button>
+            </div>
+        `;
+        container.appendChild(div);
+    }
+});
+</script>
+{% endblock %}

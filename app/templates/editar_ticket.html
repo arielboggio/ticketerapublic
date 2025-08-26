@@ -1,0 +1,274 @@
+{% extends 'base.html' %}
+{% block titulo %}{{ titulo_pagina }} - Tickets Pro{% endblock %}
+{% block contenido %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card shadow">
+            <div class="card-header bg-warning text-dark py-3">
+                <h3 class="mb-0">
+                    <i class="bi bi-pencil-square me-2"></i>{{ titulo_pagina }} #{{ ticket.id }}
+                </h3>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="" novalidate enctype="multipart/form-data" id="editTicketForm">
+                    {{ form.hidden_tag() }}
+                    
+                    <div class="row mobile-stack">
+                        <div class="col-md-8 mb-3">
+                            {{ form.titulo.label(class="form-label fs-5 fw-bold") }}
+                            {{ form.titulo(class="form-control form-control-lg mobile-friendly") }}
+                            {% for error in form.titulo.errors %}
+                                <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.prioridad.label(class="form-label fs-5 fw-bold") }}
+                            {{ form.prioridad(class="form-select form-select-lg mobile-friendly") }}
+                        </div>
+                    </div>
+                    <div class="row mobile-stack">
+                        <div class="col-md-4 mb-3">
+                            {{ form.asignado.label(class="form-label fw-bold") }}
+                            {{ form.asignado(class="form-select mobile-friendly") }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.mes_realizacion.label(class="form-label fw-bold") }}
+                            {{ form.mes_realizacion(class="form-select mobile-friendly") }}
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            {{ form.estado.label(class="form-label fw-bold") }}
+                            {{ form.estado(class="form-select mobile-friendly") }}
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        {{ form.descripcion.label(class="form-label fs-5 fw-bold") }}
+                        {{ form.descripcion(class="form-control mobile-friendly", rows=4) }}
+                        {% for error in form.descripcion.errors %}
+                            <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    <div class="row mobile-stack">
+                        <div class="col-md-6 mb-3">
+                            {{ form.notas.label(class="form-label fw-bold") }}
+                            <small class="text-muted d-block mb-2">Agregar nuevas notas (opcional)</small>
+                            {{ form.notas(class="form-control mobile-friendly", rows=3, placeholder="Escribir nuevas notas aquí...") }}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            {{ form.observaciones.label(class="form-label fw-bold") }}
+                            <small class="text-muted d-block mb-2">Agregar nuevas observaciones (opcional)</small>
+                            {{ form.observaciones(class="form-control mobile-friendly", rows=3, placeholder="Escribir nuevas observaciones aquí...") }}
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        {{ form.url.label(class="form-label fw-bold") }}
+                        {{ form.url(class="form-control mobile-friendly") }}
+                        {% for error in form.url.errors %}
+                            <div class="text-danger small mt-1"><i class="bi bi-exclamation-circle"></i> {{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    
+                    <hr class="my-4">
+
+                    <h4 class="fw-bold mb-3"><i class="bi bi-paperclip"></i> Gestionar Archivos</h4>
+
+                    {% if ticket.fotos.count() > 0 %}
+                    <div class="mb-4">
+                        <h5 class="text-primary mb-3"><i class="bi bi-images"></i> Fotos Actuales ({{ ticket.fotos.count() }})</h5>
+                        <div class="row">
+                            {% for foto in ticket.fotos %}
+                            <div class="col-6 col-md-4 col-lg-3 mb-3">
+                                <div class="card position-relative">
+                                    <img src="{{ url_for('main.uploaded_file', filename=foto.nombre_archivo) }}" class="card-img-top photo-preview" style="height: 150px; object-fit: cover; cursor: pointer;" alt="Foto del ticket" onclick="window.open('{{ url_for('main.uploaded_file', filename=foto.nombre_archivo) }}', '_blank')">
+                                    <div class="card-body p-2">
+                                        <button type="submit" class="btn btn-danger btn-sm w-100" formaction="{{ url_for('main.borrar_foto', foto_id=foto.id) }}" onclick="return confirm('¿Estás seguro de borrar esta foto?');">
+                                            <i class="bi bi-trash-fill"></i> Eliminar
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    {% if ticket.archivos.count() > 0 %}
+                    <div class="mb-4">
+                        <h5 class="text-success mb-3"><i class="bi bi-file-earmark-text"></i> Archivos Actuales ({{ ticket.archivos.count() }})</h5>
+                        {% for archivo in ticket.archivos %}
+                        <div class="alert alert-light border d-flex justify-content-between align-items-center py-2 mb-2">
+                            <div class="d-flex align-items-center text-truncate">
+                                <i class="bi bi-file-earmark-text me-2 text-muted"></i>
+                                <a href="{{ url_for('main.uploaded_file', filename=archivo.nombre_archivo) }}" download="{{ archivo.nombre_archivo }}" class="text-decoration-none flex-grow-1 text-truncate">
+                                    {{ archivo.nombre_archivo }}
+                                </a>
+                            </div>
+                            <button type="submit" class="btn btn-danger btn-sm ms-2" formaction="{{ url_for('main.borrar_archivo', archivo_id=archivo.id) }}" onclick="return confirm('¿Estás seguro de borrar este archivo?');">
+                                <i class="bi bi-trash-fill"></i>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="mb-4">
+                        <h5 class="text-info mb-3"><i class="bi bi-camera-fill"></i> Agregar Nuevas Fotos</h5>
+                        <div>
+                            <input type="file" id="nuevasFotosInput" name="fotos" multiple accept="image/*" class="d-none">
+                            <button type="button" class="btn btn-outline-primary mobile-friendly" onclick="document.getElementById('nuevasFotosInput').click()">
+                                <i class="bi bi-folder"></i> Seleccionar Fotos
+                            </button>
+                        </div>
+                        <div class="row mt-3" id="nuevasFotosPreview"></div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h5 class="text-warning mb-3"><i class="bi bi-file-earmark-plus"></i> Agregar Nuevos Archivos</h5>
+                        <div>
+                            <input type="file" name="archivos" multiple class="d-none" id="nuevosArchivosInput">
+                            <button type="button" class="btn btn-outline-secondary mobile-friendly" onclick="document.getElementById('nuevosArchivosInput').click()">
+                                <i class="bi bi-upload"></i> Subir Archivo
+                            </button>
+                        </div>
+                        <div class="mt-3" id="nuevosArchivosPreview"></div>
+                    </div>
+                    
+                    <div class="row mobile-stack mt-5">
+                        <div class="col-md-4 mb-2">
+                            <a href="{{ url_for('main.detalle_ticket', ticket_id=ticket.id) }}" class="btn btn-secondary btn-lg w-100 mobile-friendly">
+                                <i class="bi bi-arrow-left"></i> Cancelar
+                            </a>
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <a href="{{ url_for('main.detalle_ticket', ticket_id=ticket.id) }}" class="btn btn-outline-primary btn-lg w-100 mobile-friendly">
+                                <i class="bi bi-eye"></i> Ver Ticket
+                            </a>
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <button type="submit" class="btn btn-warning btn-lg w-100 mobile-friendly text-dark fw-bold" id="actualizarBtn">
+                                <i class="bi bi-floppy"></i> Actualizar Ticket
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Referencias DOM
+    const form = document.getElementById('editTicketForm');
+    const actualizarBtn = document.getElementById('actualizarBtn');
+    const nuevasFotosInput = document.getElementById('nuevasFotosInput');
+    const nuevosArchivosInput = document.getElementById('nuevosArchivosInput');
+    const nuevasFotosPreview = document.getElementById('nuevasFotosPreview');
+    const nuevosArchivosPreview = document.getElementById('nuevosArchivosPreview');
+    let isSubmitting = false;
+
+    if (!form || !actualizarBtn) {
+        console.error('No se encontró el formulario o el botón de actualizar.');
+        return;
+    }
+
+    // Eventos de input para nuevos archivos
+    if (nuevasFotosInput) {
+        nuevasFotosInput.addEventListener('change', function() {
+            handleNewFiles(this.files, 'image');
+        });
+    }
+    
+    if (nuevosArchivosInput) {
+        nuevosArchivosInput.addEventListener('change', function() {
+            handleNewFiles(this.files, 'file');
+        });
+    }
+    
+    // Función para manejar nuevos archivos y mostrar preview
+    function handleNewFiles(files, type) {
+        const previewContainer = type === 'image' ? nuevasFotosPreview : nuevosArchivosPreview;
+        if (!previewContainer) return;
+        
+        Array.from(files).forEach(file => {
+            if (type === 'image' && file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    addNewImagePreview(e.target.result, file.name, previewContainer);
+                };
+                reader.readAsDataURL(file);
+            } else if (type === 'file') {
+                addNewFilePreview(file.name, file.size, previewContainer);
+            }
+        });
+    }
+    
+    // Función para agregar preview de nueva imagen
+    function addNewImagePreview(src, name, container) {
+        const div = document.createElement('div');
+        div.className = 'col-6 col-md-4 col-lg-3 mb-3';
+        div.innerHTML = `
+            <div class="card border-success position-relative">
+                <img src="${src}" class="card-img-top photo-preview" style="height: 120px; object-fit: cover;" alt="${name}">
+                <div class="card-body p-2">
+                    <small class="text-success fw-bold d-block">✨ NUEVA</small>
+                    <small class="text-truncate d-block" title="${name}">${name}</small>
+                </div>
+            </div>
+        `;
+        container.appendChild(div);
+    }
+    
+    // Función para agregar preview de nuevo archivo
+    function addNewFilePreview(name, size, container) {
+        const div = document.createElement('div');
+        div.className = 'alert alert-success d-flex justify-content-between align-items-center py-2 mb-2';
+        div.innerHTML = `
+            <div class="d-flex align-items-center flex-grow-1 text-truncate">
+                <i class="bi bi-file-earmark-plus me-2"></i>
+                <span class="text-truncate">✨ NUEVO: ${name}</span>
+            </div>
+            <div class="d-flex align-items-center">
+                <small class="text-muted me-2">${(size / 1024).toFixed(1)} KB</small>
+            </div>
+        `;
+        container.appendChild(div);
+    }
+    
+    // Evento principal de envío del formulario
+    form.addEventListener('submit', function(e) {
+        if (e.submitter && e.submitter.hasAttribute('formaction')) {
+            // Si se está borrando un archivo/foto, no es el envío principal
+            return;
+        }
+
+        if (isSubmitting) {
+            e.preventDefault();
+            return;
+        }
+        
+        isSubmitting = true;
+        
+        actualizarBtn.disabled = true;
+        actualizarBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Actualizando...';
+    });
+});
+</script>
+
+<style>
+.mobile-friendly {
+    min-height: 44px;
+}
+
+@media (max-width: 768px) {
+    .mobile-stack > div {
+        margin-bottom: 1rem !important;
+    }
+    .btn-lg {
+        padding: 0.75rem 1rem;
+        font-size: 1rem;
+    }
+}
+</style>
+{% endblock %}

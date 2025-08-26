@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+
+{% block titulo %}Error del Servidor - Error 500{% endblock %}
+
+{% block contenido %}
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-lg-6 text-center">
+            <div class="card border-0 shadow-lg">
+                <div class="card-body py-5">
+                    <div class="mb-4">
+                        <i class="bi bi-exclamation-octagon-fill text-danger" style="font-size: 5rem;"></i>
+                    </div>
+                    
+                    <h1 class="display-4 text-dark mb-3">¡Error!</h1>
+                    <h2 class="h4 text-muted mb-4">Error interno del servidor</h2>
+                    
+                    <p class="lead text-muted mb-4">
+                        Ha ocurrido un error inesperado. Por favor, inténtalo de nuevo más tarde.
+                    </p>
+                    
+                    <div class="d-grid gap-2 d-md-block">
+                        <a href="{{ url_for('main.dashboard') if current_user.is_authenticated else url_for('main.login') }}" 
+                           class="btn btn-primary btn-lg">
+                            <i class="bi bi-house-door"></i>
+                            {% if current_user.is_authenticated %}
+                                Ir al Dashboard
+                            {% else %}
+                                Ir al Inicio
+                            {% endif %}
+                        </a>
+                        
+                        {% if current_user.is_authenticated %}
+                        <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-outline-secondary btn-lg">
+                            <i class="bi bi-list-ul"></i> Ver Tickets
+                        </a>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="mt-4">
+                        <small class="text-muted">
+                            Error 500 - Error interno del servidor
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

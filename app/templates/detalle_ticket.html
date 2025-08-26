@@ -1,0 +1,714 @@
+{% extends 'base.html' %}
+{% block titulo %}Ticket #{{ ticket.id }} - {{ ticket.titulo }}{% endblock %}
+{% block contenido %}
+
+<!-- Botones flotantes -->
+<div class="floating-actions">
+    <a href="{{ url_for('main.editar_ticket', ticket_id=ticket.id) }}" 
+       class="floating-btn floating-btn-edit" 
+       title="Editar ticket">
+        <i class="bi bi-pencil"></i>
+    </a>
+    <button onclick="confirmarBorrar()" 
+            class="floating-btn floating-btn-delete" 
+            title="Borrar ticket">
+        <i class="bi bi-trash"></i>
+    </button>
+</div>
+
+<!-- Form oculto para borrar -->
+<form id="deleteForm" action="{{ url_for('main.borrar_ticket', ticket_id=ticket.id) }}" method="POST" class="d-none">
+</form>
+
+<div class="ticket-detail-container">
+    <!-- Header del ticket -->
+    <div class="ticket-header">
+        <div class="ticket-header-content">
+            <div class="ticket-info">
+                <div class="ticket-id">#{{ ticket.id }}</div>
+                <h1 class="ticket-title">{{ ticket.titulo }}</h1>
+                <div class="ticket-meta">
+                    <span class="priority-indicator priority-{{ ticket.prioridad }}">
+                        {% if ticket.prioridad == '1' %}🔥 Urgente
+                        {% elif ticket.prioridad == '2' %}⚡ Esta semana
+                        {% else %}📅 Este mes
+                        {% endif %}
+                    </span>
+                    <span class="status-indicator status-{{ ticket.estado.lower().replace(' ', '') }}">
+                        {{ ticket.estado }}
+                    </span>
+                </div>
+            </div>
+            {% if ticket.fotos.count() > 0 %}
+            <div class="ticket-photo">
+                <img src="{{ url_for('main.uploaded_file', filename=ticket.fotos.first().nombre_archivo) }}" 
+                     alt="Foto del ticket" 
+                     onclick="showPhotoModal('{{ url_for('main.uploaded_file', filename=ticket.fotos.first().nombre_archivo) }}')">
+                {% if ticket.fotos.count() > 1 %}
+                <div class="photo-count">+{{ ticket.fotos.count() - 1 }}</div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Contenido principal -->
+    <div class="ticket-content">
+        <!-- Información básica -->
+        <div class="info-grid">
+            <div class="info-item">
+                <i class="bi bi-person-circle"></i>
+                <div>
+                    <label>Creado por</label>
+                    <span>{{ ticket.creador.nombre_completo if ticket.creador else 'N/A' }}</span>
+                </div>
+            </div>
+            <div class="info-item">
+                <i class="bi bi-person-badge"></i>
+                <div>
+                    <label>Asignado a</label>
+                    <span>{{ ticket.asignado.nombre_completo if ticket.asignado else 'Sin asignar' }}</span>
+                </div>
+            </div>
+            <div class="info-item">
+                <i class="bi bi-calendar-plus"></i>
+                <div>
+                    <label>Creado</label>
+                    <span>{{ ticket.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</span>
+                </div>
+            </div>
+            {% if ticket.fecha_finalizado %}
+            <div class="info-item">
+                <i class="bi bi-calendar-check"></i>
+                <div>
+                    <label>Finalizado</label>
+                    <span>{{ ticket.fecha_finalizado.strftime('%d/%m/%Y %H:%M') }}</span>
+                </div>
+            </div>
+            {% endif %}
+            <div class="info-item">
+                <i class="bi bi-calendar-event"></i>
+                <div>
+                    <label>Mes planificado</label>
+                    <span>{{ ticket.mes_realizacion or 'No especificado' }}</span>
+                </div>
+            </div>
+            {% if ticket.url %}
+            <div class="info-item">
+                <i class="bi bi-link-45deg"></i>
+                <div>
+                    <label>Enlace</label>
+                    <a href="{{ ticket.url }}" target="_blank">Abrir enlace</a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Descripción -->
+        <div class="content-section">
+            <h3>Descripción</h3>
+            <div class="description-content">
+                {{ ticket.descripcion|nl2br }}
+            </div>
+        </div>
+
+        <!-- Archivos -->
+        {% if ticket.archivos.count() > 0 %}
+        <div class="content-section">
+            <h3>Archivos adjuntos</h3>
+            <div class="files-list">
+                {% for archivo in ticket.archivos %}
+                <a href="{{ url_for('main.uploaded_file', filename=archivo.nombre_archivo) }}" 
+                   download="{{ archivo.nombre_archivo }}" 
+                   class="file-item">
+                    <i class="bi bi-file-earmark-text"></i>
+                    <span>{{ archivo.nombre_archivo }}</span>
+                    <i class="bi bi-download"></i>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Todas las fotos -->
+        {% if ticket.fotos.count() > 1 %}
+        <div class="content-section">
+            <h3>Todas las fotos</h3>
+            <div class="photos-grid">
+                {% for foto in ticket.fotos %}
+                <div class="photo-item" onclick="showPhotoModal('{{ url_for('main.uploaded_file', filename=foto.nombre_archivo) }}')">
+                    <img src="{{ url_for('main.uploaded_file', filename=foto.nombre_archivo) }}" alt="Foto">
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Notas -->
+        {% if notas|length > 0 %}
+        <div class="content-section">
+            <h3>Notas</h3>
+            <div class="notes-list">
+                {% for nota in notas %}
+                <div class="note-item">
+                    <div class="note-date">{{ nota.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</div>
+                    <div class="note-content">{{ nota.contenido|nl2br }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Observaciones -->
+        {% if observaciones|length > 0 %}
+        <div class="content-section">
+            <h3>Observaciones</h3>
+            <div class="observations-list">
+                {% for observacion in observaciones %}
+                <div class="observation-item">
+                    <div class="observation-date">{{ observacion.fecha_creacion.strftime('%d/%m/%Y %H:%M') }}</div>
+                    <div class="observation-content">{{ observacion.contenido|nl2br }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Navegación inferior -->
+    <div class="bottom-nav">
+        <a href="{{ url_for('main.dashboard') }}" class="nav-btn">
+            <i class="bi bi-house"></i>
+            <span>Inicio</span>
+        </a>
+        <a href="{{ url_for('main.lista_tickets') }}" class="nav-btn">
+            <i class="bi bi-list-ul"></i>
+            <span>Todos los tickets</span>
+        </a>
+    </div>
+</div>
+
+<!-- Modal para fotos -->
+<div class="photo-modal" id="photoModal" onclick="hidePhotoModal()">
+    <div class="photo-modal-content">
+        <button class="photo-modal-close" onclick="hidePhotoModal()">&times;</button>
+        <img id="modalPhoto" src="" alt="Foto ampliada">
+    </div>
+</div>
+
+<style>
+/* Estilos para el diseño rediseñado */
+.ticket-detail-container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+
+/* Botones flotantes */
+.floating-actions {
+    position: fixed;
+    top: 50%;
+    right: 20px;
+    transform: translateY(-50%);
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.floating-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    text-decoration: none;
+    color: white;
+}
+
+.floating-btn-edit {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+}
+
+.floating-btn-delete {
+    background: linear-gradient(135deg, #ef4444, #f87171);
+}
+
+.floating-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    color: white;
+}
+
+/* Header del ticket */
+.ticket-header {
+    background: linear-gradient(135deg, #1f2937, #374151);
+    color: white;
+    padding: 32px;
+    position: relative;
+    overflow: hidden;
+}
+
+.ticket-header::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="2" fill="rgba(255,255,255,0.1)"/></svg>');
+    background-size: 40px 40px;
+}
+
+.ticket-header-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    position: relative;
+    z-index: 1;
+}
+
+.ticket-info {
+    flex: 1;
+}
+
+.ticket-id {
+    font-size: 14px;
+    opacity: 0.8;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
+.ticket-title {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 0 0 16px 0;
+    line-height: 1.2;
+}
+
+.ticket-meta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.priority-indicator, .status-indicator {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.priority-1 {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fecaca;
+    animation: pulse 2s infinite;
+}
+
+.priority-2 {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+.priority-3 {
+    background: rgba(59, 130, 246, 0.2);
+    color: #93c5fd;
+}
+
+.status-iniciado {
+    background: rgba(107, 114, 128, 0.2);
+    color: #d1d5db;
+}
+
+.status-proceso, .status-enproceso {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+}
+
+.status-finalizado {
+    background: rgba(34, 197, 94, 0.2);
+    color: #86efac;
+}
+
+/* Foto en header */
+.ticket-photo {
+    position: relative;
+    margin-left: 24px;
+}
+
+.ticket-photo img {
+    width: 80px;
+    height: 80px;
+    border-radius: 12px;
+    object-fit: cover;
+    cursor: pointer;
+    transition: transform 0.3s ease;
+    border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.ticket-photo img:hover {
+    transform: scale(1.05);
+}
+
+.photo-count {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    background: #ef4444;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 10px;
+    min-width: 20px;
+    text-align: center;
+}
+
+/* Contenido */
+.ticket-content {
+    padding: 32px;
+}
+
+.info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+    margin-bottom: 32px;
+}
+
+.info-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    background: #f8fafc;
+    border-radius: 12px;
+    border-left: 4px solid #e5e7eb;
+}
+
+.info-item i {
+    color: #6b7280;
+    font-size: 20px;
+    margin-top: 2px;
+}
+
+.info-item div {
+    flex: 1;
+}
+
+.info-item label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #6b7280;
+    margin-bottom: 4px;
+}
+
+.info-item span,
+.info-item a {
+    font-size: 14px;
+    font-weight: 500;
+    color: #1f2937;
+}
+
+.info-item a {
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.info-item a:hover {
+    text-decoration: underline;
+}
+
+/* Secciones de contenido */
+.content-section {
+    margin-bottom: 32px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.content-section:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+}
+
+.content-section h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1f2937;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.description-content {
+    background: #f8fafc;
+    padding: 20px;
+    border-radius: 12px;
+    line-height: 1.6;
+    color: #374151;
+    border-left: 4px solid #e5e7eb;
+}
+
+/* Archivos */
+.files-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.file-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: #f8fafc;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #374151;
+    transition: all 0.2s ease;
+}
+
+.file-item:hover {
+    background: #e5e7eb;
+    color: #1f2937;
+    text-decoration: none;
+}
+
+.file-item i:first-child {
+    color: #6b7280;
+}
+
+.file-item i:last-child {
+    color: #2563eb;
+    margin-left: auto;
+}
+
+/* Grid de fotos */
+.photos-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 12px;
+}
+
+.photo-item {
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+}
+
+.photo-item:hover {
+    transform: scale(1.02);
+}
+
+.photo-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Notas y observaciones */
+.notes-list,
+.observations-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.note-item,
+.observation-item {
+    background: #f8fafc;
+    padding: 16px;
+    border-radius: 8px;
+    border-left: 4px solid #e5e7eb;
+}
+
+.note-date,
+.observation-date {
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
+.note-content,
+.observation-content {
+    color: #374151;
+    line-height: 1.5;
+}
+
+/* Navegación inferior */
+.bottom-nav {
+    display: flex;
+    gap: 12px;
+    padding: 24px 32px;
+    background: #f8fafc;
+    border-top: 1px solid #e5e7eb;
+}
+
+.nav-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 20px;
+    background: white;
+    border: 2px solid #e5e7eb;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #374151;
+    font-weight: 500;
+    transition: all 0.2s ease;
+}
+
+.nav-btn:hover {
+    border-color: #2563eb;
+    color: #2563eb;
+    text-decoration: none;
+}
+
+/* Modal de fotos */
+.photo-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.9);
+    z-index: 2000;
+    cursor: pointer;
+}
+
+.photo-modal-content {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 90vw;
+    max-height: 90vh;
+}
+
+.photo-modal-close {
+    position: absolute;
+    top: -40px;
+    right: 0;
+    background: none;
+    border: none;
+    color: white;
+    font-size: 30px;
+    cursor: pointer;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.photo-modal img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 8px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .floating-actions {
+        right: 16px;
+        gap: 8px;
+    }
+    
+    .floating-btn {
+        width: 44px;
+        height: 44px;
+        font-size: 16px;
+    }
+    
+    .ticket-header {
+        padding: 24px 20px;
+    }
+    
+    .ticket-header-content {
+        flex-direction: column;
+        gap: 16px;
+    }
+    
+    .ticket-photo {
+        margin-left: 0;
+        align-self: flex-start;
+    }
+    
+    .ticket-title {
+        font-size: 24px;
+    }
+    
+    .ticket-content {
+        padding: 24px 20px;
+    }
+    
+    .info-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+    
+    .bottom-nav {
+        padding: 20px;
+        flex-direction: column;
+    }
+    
+    .nav-btn {
+        padding: 16px;
+    }
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+</style>
+
+<script>
+function confirmarBorrar() {
+    if (confirm('¿Estás seguro de que querés borrar este ticket? Esta acción no se puede deshacer.')) {
+        document.getElementById('deleteForm').submit();
+    }
+}
+
+function showPhotoModal(src) {
+    const modal = document.getElementById('photoModal');
+    const img = document.getElementById('modalPhoto');
+    img.src = src;
+    modal.style.display = 'block';
+}
+
+function hidePhotoModal() {
+    const modal = document.getElementById('photoModal');
+    modal.style.display = 'none';
+}
+
+// Cerrar modal con ESC
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        hidePhotoModal();
+    }
+});
+</script>
+
+{% endblock %}

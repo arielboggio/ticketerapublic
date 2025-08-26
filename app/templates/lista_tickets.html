@@ -1,0 +1,343 @@
+{% extends 'base.html' %}
+{% block titulo %}Todos los Tickets - Tickets Pro{% endblock %}
+
+{% block contenido %}
+<!-- Botón flotante para crear ticket -->
+<div class="floating-actions">
+    <a href="{{ url_for('main.crear_ticket') }}" 
+       class="floating-btn floating-btn-create" 
+       title="Crear nuevo ticket">
+        <i class="bi bi-plus"></i>
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="display-6 fw-bold text-dark">
+                <i class="bi bi-list-ul text-primary"></i> Todos los Tickets
+            </h1>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-light border-0 p-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0 text-muted">
+                        <i class="bi bi-funnel"></i>
+                        <strong>{{ pagination.total }}</strong> ticket{{ 's' if pagination.total != 1 else '' }} encontrado{{ 's' if pagination.total != 1 else '' }}
+                    </h5>
+                    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#filtrosCollapse" aria-expanded="false" aria-controls="filtrosCollapse">
+                        <i class="bi bi-sliders me-2"></i>Filtros y Búsqueda
+                        {% if buscar_actual or estado_actual != 'todos' or usuario_filtro_actual != 'todos' or prioridad_actual != 'todas' or mes_actual != 'todos' %}
+                            <span class="badge bg-danger rounded-pill ms-1">!</span>
+                        {% endif %}
+                    </button>
+                </div>
+            </div>
+            <div class="collapse" id="filtrosCollapse">
+                <div class="card-body p-4">
+                    <form method="GET" class="row g-3 align-items-end">
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Estado:</label>
+                            <select name="estado" class="form-select mobile-friendly">
+                                <option value="todos" {{ 'selected' if estado_actual == 'todos' }}>-- Todos los Estados --</option>
+                                <option value="pendientes" {{ 'selected' if estado_actual == 'pendientes' }}>Pendientes (No finalizados)</option>
+                                <option value="Iniciado" {{ 'selected' if estado_actual == 'Iniciado' }}>Iniciado</option>
+                                <option value="En Proceso" {{ 'selected' if estado_actual == 'En Proceso' }}>En Proceso</option>
+                                <option value="Finalizado" {{ 'selected' if estado_actual == 'Finalizado' }}>Finalizado</option>
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Usuario:</label>
+                            <select name="usuario_filtro" class="form-select mobile-friendly">
+                                <option value="todos" {{ 'selected' if usuario_filtro_actual == 'todos' }}>🌐 Todos los tickets</option>
+                                <optgroup label="Mis tickets:">
+                                    <option value="relacionados_a_mi" {{ 'selected' if usuario_filtro_actual == 'relacionados_a_mi' }}>👤 Todos mis tickets</option>
+                                    <option value="asignados_a_mi" {{ 'selected' if usuario_filtro_actual == 'asignados_a_mi' }}>📋 Solo asignados a mí</option>
+                                    <option value="creados_por_mi" {{ 'selected' if usuario_filtro_actual == 'creados_por_mi' }}>✏️ Solo creados por mí</option>
+                                </optgroup>
+                                <optgroup label="Por usuario específico:">
+                                    {% for usuario in usuarios %}
+                                        <option value="{{ usuario.id }}" {{ 'selected' if usuario_filtro_actual == usuario.id|string }}>
+                                            📤 Asignados a {{ usuario.nombre_completo }}
+                                        </option>
+                                    {% endfor %}
+                                </optgroup>
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Prioridad:</label>
+                            <select name="prioridad" class="form-select mobile-friendly">
+                                <option value="todas" {{ 'selected' if prioridad_actual == 'todas' }}>-- Todas las Prioridades --</option>
+                                <option value="1" {{ 'selected' if prioridad_actual == '1' }}>🔥 Urgente</option>
+                                <option value="2" {{ 'selected' if prioridad_actual == '2' }}>⚡ Esta Semana</option>
+                                <option value="3" {{ 'selected' if prioridad_actual == '3' }}>📅 Este Mes</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold">Mes de Realización:</label>
+                            <select name="mes" class="form-select mobile-friendly">
+                                <option value="todos" {{ 'selected' if mes_actual == 'todos' }}>-- Todos los Meses --</option>
+                                {% for mes in meses %}
+                                    <option value="{{ mes }}" {{ 'selected' if mes_actual == mes }}>{{ mes }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        
+                        <div class="col-md-9 mt-3">
+                            <input type="text" name="buscar" value="{{ buscar_actual }}" class="form-control mobile-friendly" placeholder="Buscar por título, descripción o ID...">
+                        </div>
+                        
+                        <div class="col-md-3 mt-3 d-flex gap-2">
+                            <button type="submit" class="btn btn-primary w-100"><i class="bi bi-funnel-fill"></i> Aplicar</button>
+                            <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-outline-secondary"><i class="bi bi-x-lg"></i></a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        {% if usuario_filtro_actual != 'todos' %}
+        <div class="alert alert-info mb-3">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong>Filtro activo:</strong>
+            {% if usuario_filtro_actual == 'relacionados_a_mi' %}
+                Mostrando todos tus tickets (creados por ti o asignados a ti)
+            {% elif usuario_filtro_actual == 'asignados_a_mi' %}
+                Mostrando solo tickets asignados a ti
+            {% elif usuario_filtro_actual == 'creados_por_mi' %}
+                Mostrando solo tickets creados por ti
+            {% elif usuario_filtro_actual.isdigit() %}
+                Mostrando tickets asignados a un usuario específico
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% for ticket in pagination.items %}
+        <a href="{{ url_for('main.detalle_ticket', ticket_id=ticket.id) }}" 
+           class="card ticket-card mb-3 text-decoration-none shadow-sm">
+            <div class="row g-0">
+                <div class="col-md-2 d-flex align-items-center justify-content-center p-3 bg-light">
+                    {% set primera_foto = ticket.fotos.first() %}
+                    {% if primera_foto %}
+                        <img src="{{ url_for('main.uploaded_file', filename=primera_foto.nombre_archivo) }}" 
+                             class="img-fluid rounded photo-preview" 
+                             style="max-height: 100px; max-width: 100px; object-fit: cover;"
+                             alt="Foto del Ticket">
+                    {% else %}
+                        <div class="text-center">
+                            <i class="bi bi-clipboard-data text-muted" style="font-size: 3rem;"></i>
+                            {% if ticket.archivos.count() > 0 %}
+                                <div class="mt-1">
+                                    <small class="text-muted">{{ ticket.archivos.count() }} archivo(s)</small>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+                
+                <div class="col-md-10">
+                    <div class="card-body py-3">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <h5 class="card-title text-dark fw-bold mb-1">
+                                    #{{ ticket.id }} - {{ ticket.titulo }}
+                                </h5>
+                                <p class="text-muted mb-2 small">
+                                    {{ ticket.descripcion[:150] }}{% if ticket.descripcion|length > 150 %}...{% endif %}
+                                </p>
+                            </div>
+                            <span class="badge priority-badge-{{ ticket.prioridad }} ms-2">
+                                {% if ticket.prioridad == '1' %}🔥 URGENTE
+                                {% elif ticket.prioridad == '2' %}⚡ ESTA SEMANA  
+                                {% else %}📅 ESTE MES
+                                {% endif %}
+                            </span>
+                        </div>
+                        <div class="row align-items-center">
+                            <div class="col-md-8">
+                                <div class="d-flex flex-wrap gap-3 small text-muted">
+                                    <span><i class="bi bi-person"></i> Creado por: {{ ticket.creador.nombre_completo if ticket.creador else 'N/A' }}</span>
+                                    <span><i class="bi bi-person-check"></i> Asignado: {{ ticket.asignado.nombre_completo if ticket.asignado else 'Sin asignar' }}</span>
+                                    <span><i class="bi bi-calendar"></i> {{ ticket.fecha_creacion.strftime('%d/%m/%Y') }}</span>
+                                    {% if ticket.mes_realizacion %}
+                                    <span><i class="bi bi-calendar-event"></i> {{ ticket.mes_realizacion }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-4 text-md-end mt-2 mt-md-0">
+                                <span class="badge fs-6 bg-{{ 'success' if ticket.estado == 'Finalizado' else 'warning text-dark' if ticket.estado == 'En Proceso' else 'primary' }}">
+                                    <span class="status-dot {{ ticket.estado.lower().replace(' ', '') }}"></span>
+                                    {{ ticket.estado }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </a>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="bi bi-search display-1 text-muted mb-4"></i>
+            <h3 class="text-muted mb-3">No se encontraron tickets con esos filtros</h3>
+            <p class="text-muted fs-5 mb-4">Probá con otras opciones o limpiá los filtros</p>
+            <a href="{{ url_for('main.lista_tickets') }}" class="btn btn-outline-primary me-2"><i class="bi bi-arrow-clockwise"></i> Limpiar filtros</a>
+        </div>
+        {% endfor %}
+
+        {% if pagination and pagination.pages > 1 %}
+        <nav aria-label="Navegación de tickets" class="mt-4 d-flex justify-content-center">
+            <ul class="pagination shadow-sm">
+
+                {% set query_params = request.args.to_dict() %}
+                {% set _ = query_params.pop('page', None) %}
+                <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for('main.lista_tickets', page=pagination.prev_num, **query_params) if pagination.has_prev else '#' }}">&laquo;</a>
+                </li>
+
+                {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                    {% if page_num %}
+                        {% set query_params = request.args.to_dict() %}
+                        {% set _ = query_params.pop('page', None) %}
+                        <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
+                            <a class="page-link" href="{{ url_for('main.lista_tickets', page=page_num, **query_params) }}">{{ page_num }}</a>
+                        </li>
+                    {% else %}
+                        <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% set query_params = request.args.to_dict() %}
+                {% set _ = query_params.pop('page', None) %}
+                <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                    <a class="page-link" href="{{ url_for('main.lista_tickets', page=pagination.next_num, **query_params) if pagination.has_next else '#' }}">&raquo;</a>
+                </li>
+            </ul>
+        </nav>
+        {% endif %}
+
+        <div class="text-center mt-4">
+            <a href="{{ url_for('main.dashboard') }}" class="btn btn-outline-dark">
+                <i class="bi bi-house"></i> Volver al Inicio
+            </a>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Botón flotante para crear ticket */
+.floating-actions {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+}
+
+.floating-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    text-decoration: none;
+    color: white;
+}
+
+.floating-btn-create {
+    background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.floating-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.25);
+    color: white;
+    text-decoration: none;
+}
+
+.floating-btn:active {
+    transform: scale(0.95);
+}
+
+/* Animación sutil de pulsación para llamar la atención */
+@keyframes float-pulse {
+    0%, 100% {
+        transform: translateY(0px) scale(1);
+    }
+    50% {
+        transform: translateY(-3px) scale(1.02);
+    }
+}
+
+.floating-btn-create {
+    animation: float-pulse 3s ease-in-out infinite;
+}
+
+.floating-btn-create:hover {
+    animation: none;
+}
+
+/* Responsive para móviles */
+@media (max-width: 768px) {
+    .floating-actions {
+        bottom: 20px;
+        right: 20px;
+    }
+    
+    .floating-btn {
+        width: 52px;
+        height: 52px;
+        font-size: 22px;
+    }
+}
+
+/* Mejora para cuando se hace scroll */
+@media (min-height: 600px) {
+    .floating-actions {
+        position: fixed;
+        top: 50%;
+        right: 20px;
+        bottom: auto;
+        transform: translateY(-50%);
+    }
+}
+
+/* En pantallas muy pequeñas, mantener en la esquina inferior */
+@media (max-height: 599px) {
+    .floating-actions {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        top: auto;
+        transform: none;
+    }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Efecto hover más pronunciado en el botón flotante
+    const floatingBtn = document.querySelector('.floating-btn');
+    if (floatingBtn) {
+        floatingBtn.addEventListener('mouseenter', function() {
+            this.style.transform = 'scale(1.15)';
+        });
+        
+        floatingBtn.addEventListener('mouseleave', function() {
+            this.style.transform = 'scale(1)';
+        });
+    }
+});
+</script>
+
+{% endblock %}
+
+{% block scripts %}{% endblock %}

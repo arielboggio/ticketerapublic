@@ -1,0 +1,34 @@
+# Prompt para Desarrollo de Aplicación de Tickets en Flask
+## 1. Objetivo del Proyecto
+El objetivo es crear una aplicación web de gestión de tickets a medida, utilizando el framework Flask en Python. La aplicación debe replicar y mejorar la funcionalidad de un sistema existente que el usuario tiene en AppSheet. El sistema debe ser robusto, profesional, fácil de usar (especialmente para personal no técnico) y escalable para futuras mejoras.
+Las funcionalidades clave incluyen:
+* Sistema completo de autenticación de usuarios (Registro, Login, Logout) con roles (Usuario, Administrador).
+* Gestión completa de Tickets (Crear, Ver, Editar, Borrar).
+* Los tickets deben tener campos detallados: título, descripción, prioridad, estado, mes de tarea, usuario creador, usuario asignado, notas, observaciones, URL y la capacidad de adjuntar múltiples fotos y archivos.
+* Una interfaz de usuario limpia y profesional, inspirada en las capturas de pantalla de la aplicación AppSheet del usuario.
+* Una experiencia de usuario fluida para la subida de archivos, incluyendo previsualización y gestión de archivos existentes.
+## 2. Estado Actual y Arquitectura
+Se ha desarrollado una aplicación Flask con una estructura profesional (patrón de fábrica y Blueprints). El estado actual es el siguiente:
+* Framework: Flask
+* Base de Datos: Flask-SQLAlchemy con SQLite.
+* Migraciones: Flask-Migrate (usando Alembic).
+* Formularios: Flask-WTF y WTForms-SQLAlchemy.
+* Autenticación: Flask-Login para la gestión de sesiones.
+* Frontend: Plantillas Jinja2 con Bootstrap 5 y la librería JavaScript FilePond para la subida de archivos.
+Funcionalidad Implementada:
+* Estructura de proyecto profesional con separación de responsabilidades (config, models, forms, routes).
+* Modelos de base de datos definidos para User, Ticket, Nota, Observacion, Foto y Archivo.
+* Sistema de registro y login funcional.
+* Rutas protegidas que requieren que el usuario esté logueado.
+* Vista de lista de tickets y vista de detalle.
+* Formularios para crear y editar tickets.
+* Lógica para borrar tickets y archivos adjuntos individuales.
+* Integración de FilePond en el frontend para una experiencia de subida de archivos mejorada.
+## 3. Problemas Críticos Pendientes a Solucionar
+La aplicación se encuentra en un estado donde la mayoría de las piezas están construidas, pero no se integran correctamente, causando los siguientes errores:
+1.  Fallo en Creación/Actualización de Tickets: Al enviar el formulario de "Crear Ticket" o "Actualizar Ticket", la lógica del backend falla. Los tickets se crean en la base de datos, pero sin la información de los archivos adjuntos. La subida de archivos no se está procesando correctamente.
+2.  Bug Visual Persistente en "Editar": La página de edición de un ticket sigue mostrando texto de código SQL en los campos de "Notas" y "Observaciones" en lugar de estar vacíos.
+3.  Falta de Robustez General: El flujo de la aplicación no es estable. La validación de formularios y el manejo de errores en las vistas necesitan ser revisados y fortalecidos para crear una experiencia de usuario sin fallos.
+## 4. Base de Código Completa
+A continuación se presenta el código completo y final de todos los archivos del proyecto.
+---
